@@ -77,12 +77,23 @@ const Draw = (() => {
   $('clear').onclick = () => { push(); cells.fill(-1); draw(); save(); };
   addEventListener('keydown', e => { if ($('student').hidden || e.target.matches('input[type=text]') || !(e.ctrlKey || e.metaKey)) return; const k = e.key.toLowerCase(); if (k === 'z') { e.preventDefault(); e.shiftKey ? swap(redo, undo) : swap(undo, redo); } if (k === 'y') { e.preventDefault(); swap(redo, undo); } });
 
-  $('load').onclick = () => $('file').click();
-  $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const im = new Image(), u = URL.createObjectURL(f);
-    im.onload = () => { const k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, im.width * k); c.height = Math.max(1, im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); photo = c; Object.assign(P, { s: 1, x: 0, y: 0 }); $('ps').value = 100; $('conv').disabled = false;
-      if (P.o < .3) { P.o = .55; $('op').value = 55; } // '픽셀로 바꾸기' 뒤에는 0이라 새 사진이 안 보였다
-      if (cells.reduce((s, c) => s + (c >= 0), 0) > size * size / 2) { setTool('photo'); toast('사진이 그림 뒤에 들어왔어요. 그림을 비치게 보여 줄게요.'); } else draw(); };
-    im.onerror = () => toast('이 파일은 열 수 없어요. 다른 그림을 골라 주세요.'); im.src = u; };
+  // 파일 선택 버튼은 화면의 input을 손가락이 직접 누른다(스크립트로 대신 누르면 막히는 기기가 있다)
+  function usePhoto(im) {
+    const iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height; if (!iw || !ih) throw new Error('size');
+    const k = Math.min(1, 1400 / Math.max(iw, ih)), c = document.createElement('canvas'); c.width = Math.max(1, iw * k); c.height = Math.max(1, ih * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    photo = c; Object.assign(P, { s: 1, x: 0, y: 0 }); $('ps').value = 100; $('conv').disabled = false;
+    if (P.o < .3) { P.o = .55; $('op').value = 55; } // '픽셀로 바꾸기' 뒤에는 0이라 새 사진이 안 보였다
+    if (cells.reduce((s, c) => s + (c >= 0), 0) > size * size / 2) { setTool('photo'); toast('사진이 그림 뒤에 들어왔어요. 그림을 비치게 보여 줄게요.'); } else { draw(); toast('사진을 불러왔어요.'); }
+  }
+  async function openPhoto(f) {
+    if (!f) return; if (!f.size) return toast('사진이 아직 기기에 없어요. 사진 앱에서 한 번 열어 본 뒤 다시 해 주세요.'); toast('사진을 여는 중이에요.');
+    const u = URL.createObjectURL(f);
+    try { usePhoto(await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = u; })); }
+    catch { try { usePhoto(await createImageBitmap(f)); } catch { toast('이 파일은 열 수 없어요. 사진을 화면 캡처해서 캡처한 그림을 골라 주세요.'); } }
+    URL.revokeObjectURL(u);
+  }
+  $('file').onchange = e => { const f = e.target.files[0]; openPhoto(f).finally(() => { e.target.value = ''; }); };
+  addEventListener('paste', e => { if ($('student').hidden) return; const f = [...(e.clipboardData?.files || [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); openPhoto(f); } });
   $('op').oninput = e => { P.o = e.target.value / 100; draw(); }; $('ps').oninput = e => { P.s = e.target.value / 100; draw(); };
   $('conv').onclick = () => {
     const k = 8, n = size * k, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(photo, ...photoRect(n));

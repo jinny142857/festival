@@ -104,6 +104,8 @@ dialog h2{font-size:28px;margin-bottom:12px}dialog .row{display:flex;gap:8px;mar
 #pal button{min-height:42px;padding:0;border:2px solid #0000;box-shadow:inset 0 0 0 1px #ffffff3d}#pal button.on{border-color:#fff;box-shadow:0 0 0 2px var(--red)}
 #side label{display:flex;gap:10px;align-items:center;font-size:15px}#side input[type=range]{flex:1;accent-color:var(--lamp);height:36px}
 #mix{width:64px;height:42px;padding:2px;border:1px solid var(--line);border-radius:10px;background:none}
+#side #load{position:relative;overflow:hidden;justify-content:center;min-height:44px;border:1px solid var(--line);border-radius:12px;background:#1b2860;cursor:pointer}#load:focus-within{outline:3px solid var(--lamp);outline-offset:2px}
+#file{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}#file::file-selector-button{width:100%;height:100%;cursor:pointer}
 #hint{font-size:14px;color:var(--dim)}#mine{font-size:15px;display:grid;gap:4px}#mine div{display:flex;justify-content:space-between;gap:8px}
 #toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--snow);color:#17224f;font-weight:700;padding:12px 20px;border-radius:14px;z-index:9;max-width:calc(100% - 32px)}
 @media(max-width:760px){#student{grid-template:auto minmax(240px,1fr) minmax(0,42%)/minmax(0,1fr)}#side{border-left:0;border-top:1px solid var(--line)}}
@@ -116,8 +118,7 @@ dialog h2{font-size:28px;margin-bottom:12px}dialog .row{display:flex;gap:8px;mar
   <div><h3>도구</h3><div class="g" id="tools"><button data-v="pen" class="on">펜</button><button data-v="erase">지우개</button><button data-v="fill">채우기</button><button data-v="pick">색 뽑기</button><button data-v="wipe">배경 지우기</button><button data-v="photo">사진 옮기기</button></div></div>
   <div class="seg" id="brush"><span>굵기</span><button data-v="1" class="on">1칸</button><button data-v="2">2칸</button><button data-v="3">3칸</button></div>
   <div><h3>색</h3><div id="pal"></div><label style="margin-top:8px">다른 색 고르기<input type="color" id="mix" value="#ff9ecb"></label></div>
-  <div><h3>배경 그림</h3><div class="g" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button id="load">불러오기</button><button id="conv" disabled>픽셀로 바꾸기</button></div>
-   <input type="file" id="file" accept="image/*" hidden>
+  <div><h3>배경 그림</h3><div class="g" style="grid-template-columns:repeat(2,minmax(0,1fr))"><label id="load">불러오기<input type="file" id="file" accept="image/*" aria-label="배경 그림 불러오기"></label><button id="conv" disabled>픽셀로 바꾸기</button></div>
    <label>진하기<input type="range" id="op" min="0" max="100" value="55"></label><label>크기<input type="range" id="ps" min="30" max="400" value="100"></label>
    <p id="hint">사진은 이 기기에만 있고 선생님께는 픽셀 그림만 가요.</p></div>
   <div><h3>그림 크기</h3><div class="g" id="sizes"></div></div>
