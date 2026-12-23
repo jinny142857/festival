@@ -29,6 +29,13 @@ const Draw = (() => {
     const seen = new Uint8Array(size * size), st = [y * size + x]; seen[st[0]] = 1;
     while (st.length) { const i = st.pop(), a = i % size; cells[i] = to; for (const j of [a ? i - 1 : -1, a < size - 1 ? i + 1 : -1, i - size, i + size]) if (j >= 0 && j < seen.length && !seen[j] && near(cells[j])) { seen[j] = 1; st.push(j); } }
   }
+  // 색 뽑기: 그린 칸이 먼저, 빈칸이면 뒤에 보이는 사진의 색
+  function colorAt(p, c) {
+    if (!inside(c)) return -1; const v = cells[c[1] * size + c[0]]; if (v >= 0) return v; if (!photo || P.o <= 0) return -1;
+    const [x, y, w, h] = photoRect(size * V.s), i = Math.floor((p[0] - V.x - x) / w * photo.width), j = Math.floor((p[1] - V.y - y) / h * photo.height);
+    if (i < 0 || j < 0 || i >= photo.width || j >= photo.height) return -1;
+    const d = photo.getContext('2d').getImageData(i, j, 1, 1).data; return d[3] < 40 ? -1 : d[0] << 16 | d[1] << 8 | d[2];
+  }
   // 한 손가락은 그리기, 두 손가락은 확대·이동
   const pts = new Map(); let last = null, pin = null, stroke = false;
   const at = e => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -39,7 +46,7 @@ const Draw = (() => {
     if (pts.size === 2) { if (stroke) { [size, cells] = undo.pop(); stroke = false; } last = null; pin = pinch(); draw(); return; }
     if (pts.size > 2) return; const c = cell(p);
     if (tool === 'photo') { last = p; return; }
-    if (tool === 'pick') { if (inside(c) && cells[c[1] * size + c[0]] >= 0) { setColor(cells[c[1] * size + c[0]]); setTool('pen'); } return; }
+    if (tool === 'pick') { const k = colorAt(p, c); if (k >= 0) { setColor(k); setTool('pen'); } else toast('그린 칸이나 사진 위를 눌러 주세요.'); return; }
     if (tool === 'fill' || tool === 'wipe') { if (inside(c)) { push(); flood(...c, tool === 'fill' ? color : -1, tool === 'wipe' ? 60 : 0); draw(); save(); } return; }
     push(); stroke = true; last = c; dot(...c); draw();
   };
@@ -72,7 +79,9 @@ const Draw = (() => {
 
   $('load').onclick = () => $('file').click();
   $('file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const im = new Image(), u = URL.createObjectURL(f);
-    im.onload = () => { const k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, im.width * k); c.height = Math.max(1, im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); photo = c; Object.assign(P, { s: 1, x: 0, y: 0 }); $('ps').value = 100; $('conv').disabled = false; draw(); };
+    im.onload = () => { const k = Math.min(1, 1400 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.max(1, im.width * k); c.height = Math.max(1, im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); photo = c; Object.assign(P, { s: 1, x: 0, y: 0 }); $('ps').value = 100; $('conv').disabled = false;
+      if (P.o < .3) { P.o = .55; $('op').value = 55; } // '픽셀로 바꾸기' 뒤에는 0이라 새 사진이 안 보였다
+      if (cells.reduce((s, c) => s + (c >= 0), 0) > size * size / 2) { setTool('photo'); toast('사진이 그림 뒤에 들어왔어요. 그림을 비치게 보여 줄게요.'); } else draw(); };
     im.onerror = () => toast('이 파일은 열 수 없어요. 다른 그림을 골라 주세요.'); im.src = u; };
   $('op').oninput = e => { P.o = e.target.value / 100; draw(); }; $('ps').oninput = e => { P.s = e.target.value / 100; draw(); };
   $('conv').onclick = () => {
