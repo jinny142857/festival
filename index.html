@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>픽셀 밤하늘 축제</title>
+<meta name="claude:search" content="초등 교실용 픽셀아트 불꽃놀이·드론쇼 웹앱. 교사가 수업 방을 만들면 학생이 코드로 들어와 12칸부터 128칸까지 픽셀 그림을 그려 보내고, 교사가 승인한 그림을 겨울 마을 밤하늘에 불꽃이나 드론으로 띄운다.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--night:#0b1436;--panel:#141f4d;--line:#34447f;--snow:#f3f6ff;--dim:#b9c4ec;--lamp:#ffd071;--red:#e9523c;--leaf:#3fae7c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--night);color:var(--snow);font:16px/1.5 "Noto Sans KR",sans-serif;overflow:hidden}
+h1,h2,h3{font-family:Jua,"Noto Sans KR",sans-serif;font-weight:400;line-height:1.15;margin:0}
+p{margin:0}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:#1b2860;cursor:pointer;white-space:nowrap}
+button:hover{background:#26367a}button:disabled{opacity:.4;cursor:default}
+button.on{background:var(--snow);color:#17224f;border-color:var(--snow)}
+button.go{background:var(--red);border-color:var(--red);color:#fff;font-weight:700}
+button.ok{background:var(--leaf);border-color:var(--leaf);color:#04150e;font-weight:700}
+:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+input[type=text],input[type=password]{width:100%;height:50px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:#0d1740}
+.view{position:absolute;inset:0}
+.seg{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;align-items:center;background:#1b2860}
+.seg>span{padding:0 4px 0 12px;color:var(--dim);font-size:14px;white-space:nowrap}
+.seg button{border:0;border-radius:0;padding:0 11px;min-height:42px;background:none}
+.seg button.on{background:var(--snow)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+#sky{position:absolute;inset:0;width:100%;height:100%;display:block}
+#start{display:grid;place-items:start center;padding:9vh 16px 16px;pointer-events:none}
+#start>div{pointer-events:auto;text-align:center;width:min(100%,520px)}
+#start h1{font-size:clamp(38px,7vw,64px);text-shadow:0 2px 24px #0b1436}
+#start p{margin:10px 0 22px;font-size:17px;text-shadow:0 1px 10px #0b1436}
+#start .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#start .row button{min-height:58px;padding:0 26px;font-size:18px}
+#note{margin-top:18px;font-size:14px;color:var(--dim)}
+</style>
+<canvas id="sky" aria-label="픽셀 그림이 불꽃과 드론으로 떠오르는 겨울 마을 밤하늘"></canvas>
+<section id="start" class="view"><div>
+ <h1>픽셀 밤하늘 축제</h1>
+ <p>우리가 그린 픽셀 그림이 마을 하늘에 불꽃과 드론으로 떠올라요.</p>
+ <div class="row"><button class="go" id="asTeacher">수업 방 만들기</button><button id="asStudent">코드로 들어가기</button></div>
+ <p id="note" hidden>체험판이에요. 이 기기 안에서만 교사와 학생 화면이 이어집니다.</p>
+</div></section>
+
+<style>
+#teacher{pointer-events:none}#teacher>*{pointer-events:auto}
+#badge{position:absolute;left:16px;top:16px;display:flex;gap:14px;align-items:center;padding:10px 16px;border-radius:14px;background:#0b1436cc;border:1px solid var(--line);text-align:left;height:auto}
+#badge b{font:400 30px/1 Jua,sans-serif;letter-spacing:.04em}#badge span{font-size:14px;color:var(--dim)}
+#bar{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:max-content;max-width:calc(100% - 24px);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding:10px;border-radius:18px;background:#0b1436d9;border:1px solid var(--line);transition:opacity .4s}
+#bar>button{padding:0 12px}#bar button{font-size:15px}#bar .seg button{padding:0 9px}
+#teacher.quiet #bar,#teacher.quiet #badge{opacity:0}
+#cnt{display:inline-block;min-width:24px;padding:0 6px;margin-left:6px;border-radius:12px;background:var(--red);color:#fff;font-size:14px;line-height:24px;font-weight:700}
+.tag{position:absolute;transform:translate(-50%,0);font:400 clamp(20px,2.4vw,34px)/1.2 Jua,sans-serif;text-align:center;text-shadow:0 0 14px #0b1436,0 2px 4px #0b1436;opacity:0;transition:opacity .5s;pointer-events:none!important;white-space:nowrap}
+#box{position:absolute;right:0;top:0;bottom:0;width:min(400px,100%);background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;z-index:3}
+#box header{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;gap:8px}
+#box h2{font-size:26px}#box h3{font-size:19px;margin:6px 0 10px;display:flex;justify-content:space-between;align-items:center}
+#list{overflow:auto;padding:0 16px 24px;flex:1}
+.w{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.w canvas{width:92px;height:92px;border-radius:10px;background:#070d28;image-rendering:pixelated}
+.w b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.w small{color:var(--dim);font-size:14px;display:block;margin-bottom:6px}
+.w div div{display:flex;gap:6px;flex-wrap:wrap}.empty{color:var(--dim);padding:6px 0 16px}
+dialog{border:1px solid var(--line);border-radius:22px;background:var(--panel);color:var(--snow);padding:26px;width:min(560px,calc(100% - 32px));max-height:calc(100% - 32px)}
+dialog::backdrop{background:#050a20b3}
+dialog h2{font-size:28px;margin-bottom:12px}dialog .row{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+#code{font:400 clamp(60px,15vw,104px)/1 Jua,sans-serif;letter-spacing:.06em;margin:4px 0 14px}
+#qr{background:#fff;border-radius:14px;padding:12px;width:190px;height:190px}#qr img,#qr svg{width:100%;height:100%;display:block}
+#roomDlg .two{display:flex;gap:20px;align-items:center;flex-wrap:wrap}#roomDlg .two p{flex:1 1 200px;overflow-wrap:anywhere}
+</style>
+<section id="teacher" class="view" hidden>
+ <button id="badge" aria-label="입장 코드 크게 보기"><b id="bcode">000000</b><span id="bn">학생 0명</span></button>
+ <div id="tags"></div>
+ <div id="bar">
+  <button id="openBox">작품함<span id="cnt">0</span></button>
+  <div class="seg" id="mode"><button data-v="fire" class="on">불꽃놀이</button><button data-v="drone">드론쇼</button></div>
+  <button class="go" id="one">한 작품 띄우기</button>
+  <div class="seg" id="auto"><span>자동</span><button data-v="0" class="on">끔</button><button data-v="5">5초</button><button data-v="10">10초</button></div>
+  <button id="fest">축제 피날레</button>
+  <div class="seg" id="label"><span>글자</span><button data-v="2" class="on">이름과 제목</button><button data-v="1">제목</button><button data-v="0">숨김</button></div>
+  <button id="snd" class="on" aria-pressed="true">소리</button><button id="mus" aria-pressed="false">음악</button>
+  <button id="hq" class="on" aria-pressed="true">고화질</button><button id="full">전체 화면</button>
+  <button id="tryS" hidden>학생 화면 체험</button>
+ </div>
+ <aside id="box" hidden><header><h2>작품함</h2><button id="closeBox">닫기</button></header><div id="list"></div></aside>
+</section>
+<dialog id="roomDlg"><h2>입장 코드</h2><div id="code">000000</div>
+ <div class="two"><div id="qr"></div><p id="link"></p></div>
+ <div class="row"><button class="go" id="roomGo">무대로 가기</button><button id="endRoom">수업 끝내고 작품 모두 지우기</button></div></dialog>
+
+<style>
+#student{background:var(--night);display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 312px;z-index:4}
+#student header{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:10px 14px;background:var(--panel);flex-wrap:wrap}
+#student header h2{font-size:22px;margin-right:auto}
+#pad{position:relative;overflow:hidden;background:#070d28}#pad canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#zoom{position:absolute;right:10px;bottom:10px;display:flex;gap:6px}
+#side{overflow:auto;padding:14px;border-left:1px solid var(--line);display:grid;gap:16px;align-content:start;user-select:none;-webkit-user-select:none}
+#side h3{font-size:18px;margin-bottom:8px}
+.g{display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}.g button{padding:0 2px;font-size:15px}
+#sizes{grid-template-columns:repeat(4,minmax(0,1fr))}
+#pal{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#pal button{min-height:42px;padding:0;border:2px solid #0000;box-shadow:inset 0 0 0 1px #ffffff3d}#pal button.on{border-color:#fff;box-shadow:0 0 0 2px var(--red)}
+#side label{display:flex;gap:10px;align-items:center;font-size:15px}#side input[type=range]{flex:1;accent-color:var(--lamp);height:36px}
+#mix{width:64px;height:42px;padding:2px;border:1px solid var(--line);border-radius:10px;background:none}
+#hint{font-size:14px;color:var(--dim)}#mine{font-size:15px;display:grid;gap:4px}#mine div{display:flex;justify-content:space-between;gap:8px}
+#toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);background:var(--snow);color:#17224f;font-weight:700;padding:12px 20px;border-radius:14px;z-index:9;max-width:calc(100% - 32px)}
+@media(max-width:760px){#student{grid-template:auto minmax(240px,1fr) minmax(0,42%)/minmax(0,1fr)}#side{border-left:0;border-top:1px solid var(--line)}}
+</style>
+<section id="student" class="view" hidden>
+ <header><h2 id="who">픽셀 그림 그리기</h2>
+  <button id="undo">되돌리기</button><button id="redo">다시</button><button id="clear">모두 지우기</button><button class="go" id="send">선생님께 보내기</button><button id="back" hidden>무대로</button></header>
+ <div id="pad"><canvas id="cv" aria-label="픽셀 그림판"></canvas><div id="zoom"><button id="zo" aria-label="작게">−</button><button id="zf">전체</button><button id="zi" aria-label="크게">+</button></div></div>
+ <div id="side">
+  <div><h3>도구</h3><div class="g" id="tools"><button data-v="pen" class="on">펜</button><button data-v="erase">지우개</button><button data-v="fill">채우기</button><button data-v="pick">색 뽑기</button><button data-v="wipe">배경 지우기</button><button data-v="photo">사진 옮기기</button></div></div>
+  <div class="seg" id="brush"><span>굵기</span><button data-v="1" class="on">1칸</button><button data-v="2">2칸</button><button data-v="3">3칸</button></div>
+  <div><h3>색</h3><div id="pal"></div><label style="margin-top:8px">다른 색 고르기<input type="color" id="mix" value="#ff9ecb"></label></div>
+  <div><h3>배경 그림</h3><div class="g" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button id="load">불러오기</button><button id="conv" disabled>픽셀로 바꾸기</button></div>
+   <input type="file" id="file" accept="image/*" hidden>
+   <label>진하기<input type="range" id="op" min="0" max="100" value="55"></label><label>크기<input type="range" id="ps" min="30" max="400" value="100"></label>
+   <p id="hint">사진은 이 기기에만 있고 선생님께는 픽셀 그림만 가요.</p></div>
+  <div><h3>그림 크기</h3><div class="g" id="sizes"></div></div>
+  <div><h3>보낸 작품</h3><div id="mine"></div></div>
+ </div>
+</section>
+<dialog id="joinDlg"><form method="dialog" id="joinF"><h2>수업 방 들어가기</h2>
+ <label>입장 코드<input type="text" id="jcode" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="숫자 6자리"></label>
+ <label style="display:block;margin-top:12px">별명<input type="text" id="jname" maxlength="10" autocomplete="off" placeholder="하늘에 보일 이름"></label>
+ <p id="jerr" role="alert" style="color:#ffb4a6;margin-top:10px"></p>
+ <div class="row"><button class="go" type="submit">들어가기</button><button type="button" id="jx">취소</button></div></form></dialog>
+<dialog id="sendDlg"><form method="dialog" id="sendF"><h2>작품 제목</h2><input type="text" id="wtitle" maxlength="16" autocomplete="off" aria-label="작품 제목" placeholder="예: 눈 오는 날 고양이">
+ <div class="row"><button class="go" type="submit">보내기</button><button type="button" id="sx">더 그리기</button></div></form></dialog>
+<dialog id="keyDlg"><form method="dialog" id="keyF"><h2>교사 비밀번호</h2><input type="password" id="tkey" autocomplete="current-password" aria-label="교사 비밀번호"><div class="row"><button class="go" type="submit">방 만들기</button><button type="button" id="kx">취소</button></div></form></dialog>
+<dialog id="askDlg"><h2 id="askT"></h2><div class="row"><button class="go" id="askY">네</button><button id="askN">아니요</button></div></dialog>
+<div id="toast" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script src="pixels.js"></script>
+<script src="store.js"></script>
+<script src="show.js"></script>
+<script src="draw.js"></script>
+<script src="main.js"></script>
+</body></html>
