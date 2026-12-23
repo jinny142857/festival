@@ -38,29 +38,37 @@ function list() {
 }
 $('openBox').onclick = () => { $('box').hidden = !$('box').hidden; }; $('closeBox').onclick = () => $('box').hidden = true;
 const play = (w, o) => { Show.sound.wake(); Show[mode](w, o); };
-setSeg('mode', v => { mode = v; if (v === 'fire') Show.land(); else Show.clear(); });
+setSeg('mode', v => { festEnd(); mode = v; Show.sound.song(v); if (v === 'fire') Show.land(); else Show.clear(); });
 $('one').onclick = () => play(next());
 const setAuto = s => { clearInterval(timer); timer = 0; if (s) { let k = 0; const go = () => { if ($('teacher').hidden) return; play(next(), mode === 'fire' && s < 6 ? { slot: [0, 1, 2][k++ % 3] - 1, hold: 2.4 } : {}); }; go(); timer = setInterval(go, s * 1000); } };
 setSeg('auto', v => setAuto(+v));
-// 피날레: 승인한 작품을 모두 한 번씩(적으면 6발까지 되풀이) 띄우고, 끝나는 시간(ms)을 돌려준다
-let festJobs = [];
-const finale = () => {
-  Show.sound.wake(); setAuto(0); $('auto').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === '0')); if (mode === 'drone') $('mode').querySelector('[data-v=fire]').click();
-  const a = playable(), n = Math.max(6, a.length), at = (t, f) => festJobs.push(setTimeout(f, t)); festJobs = []; $('fest').disabled = true;
-  for (let i = 0; i < n; i++) at(i * 1500, () => Show.fire(a[i % a.length], { slot: i % 3 - 1, hold: 2 }));
-  for (let i = 0; i < n * 3; i++) at(300 + i * 500, () => Show.burst()); for (let i = 0; i < 9; i++) at(n * 1500 + 600 + i * 130, () => Show.burst(true)); at(n * 1500 + 1800, () => $('fest').disabled = false);
-  return n * 1500 + 6500;
+// 피날레: 승인한 작품을 모두 한 번씩 띄우고, 끝나는 시간(ms)을 돌려준다
+let festJobs = [], lent = false;
+const festEnd = () => { festJobs.forEach(clearTimeout); festJobs = []; $('fest').disabled = false; if (lent && $('mus').classList.contains('on')) $('mus').click(); lent = false; };
+const festLen = kind => { const n = playable().length; return kind === 'fire' ? Math.max(6, n) * 1500 + 6500 : Math.max(4, n) * 5000 + 6000; };
+const finale = kind => {
+  Show.sound.wake(); setAuto(0); $('auto').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === '0')); if (mode !== kind) $('mode').querySelector(`[data-v=${kind}]`).click();
+  festEnd(); const a = playable(), at = (t, f) => festJobs.push(setTimeout(f, t)), total = festLen(kind); $('fest').disabled = true;
+  if (kind === 'fire') {
+    const n = Math.max(6, a.length); for (let i = 0; i < n; i++) at(i * 1500, () => Show.fire(a[i % a.length], { slot: i % 3 - 1, hold: 2 }));
+    for (let i = 0; i < n * 3; i++) at(300 + i * 500, () => Show.burst()); for (let i = 0; i < 9; i++) at(n * 1500 + 600 + i * 130, () => Show.burst(true)); at(n * 1500 + 1800, festEnd);
+  } else { // 드론은 한 작품씩 변신하며 이어지고, 마지막에 마을로 내려간다. 음악이 꺼져 있으면 이때만 켠다
+    const n = Math.max(4, a.length); if (!$('mus').classList.contains('on')) { $('mus').click(); lent = true; }
+    for (let i = 0; i < n; i++) at(i ? 1000 + i * 5000 : 0, () => Show.drone(a[i % a.length])); at(n * 5000 + 2200, () => Show.land()); at(total, festEnd);
+  }
+  return total;
 };
-$('fest').onclick = finale;
+const chooseFinale = rec => new Promise(r => { const d = $('finDlg'), t = k => { const s = Math.round(festLen(k) / 1000); return s < 60 ? `약 ${s}초` : `약 ${Math.floor(s / 60)}분 ${s % 60}초`; }; let v = ''; $('finT').textContent = rec ? '어떤 피날레를 저장할까요?' : '어떤 피날레로 할까요?'; $('finP').textContent = `불꽃놀이 ${t('fire')}, 드론쇼 ${t('drone')}`; $('finF').onclick = () => { v = 'fire'; d.close(); }; $('finD').onclick = () => { v = 'drone'; d.close(); }; $('finX').onclick = () => d.close(); d.onclose = () => r(v); d.showModal(); });
+$('fest').onclick = async () => { const k = await chooseFinale(false); if (k) finale(k); };
 // 피날레 영상 저장: 끝나면 미리 보고 내려받는다. 한 번 더 누르면 거기까지만 저장한다
 let recStop = null, vurl = '';
 $('rec').onclick = async () => {
-  if (recStop) return recStop(); if ($('fest').disabled) return toast('피날레가 끝난 뒤 눌러 주세요.'); Show.sound.wake(); Show.reset(); let r; try { r = Show.record(); } catch (e) { console.warn(e); return toast('이 브라우저에서는 영상을 저장할 수 없어요. 크롬에서 열어 주세요.'); }
-  const total = finale(), t0 = Date.now(), b = $('rec'); b.classList.add('live'); $('box').hidden = true; toast('녹화를 시작했어요. 끝날 때까지 이 탭을 그대로 두세요.');
+  if (recStop) return recStop(); if ($('fest').disabled) return toast('피날레가 끝난 뒤 눌러 주세요.'); const kind = await chooseFinale(true); if (!kind) return; Show.sound.wake(); Show.reset(); let r; try { r = Show.record(); } catch (e) { console.warn(e); return toast('이 브라우저에서는 영상을 저장할 수 없어요. 크롬에서 열어 주세요.'); }
+  const total = finale(kind), t0 = Date.now(), b = $('rec'); b.classList.add('live'); $('box').hidden = true; toast('녹화를 시작했어요. 끝날 때까지 이 탭을 그대로 두세요.');
   const tick = () => b.textContent = `녹화 중 ${Math.max(0, Math.ceil((total - Date.now() + t0) / 1000))}초`; tick(); const iv = setInterval(tick, 500);
-  await new Promise(ok => { const t = setTimeout(ok, total); recStop = () => { clearTimeout(t); festJobs.forEach(clearTimeout); $('fest').disabled = false; ok(); }; });
+  await new Promise(ok => { const t = setTimeout(ok, total); recStop = () => { clearTimeout(t); ok(); }; });
   clearInterval(iv); recStop = null; b.disabled = true; b.textContent = '저장 준비 중';
-  try { const f = await r.stop(); if (!f.size) throw new Error('empty'); if (vurl) URL.revokeObjectURL(vurl); vurl = URL.createObjectURL(f); const d = new Date(), z = n => String(n).padStart(2, '0'); $('vid').src = vurl; $('vdl').href = vurl; $('vdl').download = `픽셀 밤하늘 축제 ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.${f.type.includes('mp4') ? 'mp4' : 'webm'}`; $('vidDlg').showModal(); }
+  try { const f = await r.stop(); festEnd(); if (!f.size) throw new Error('empty'); if (vurl) URL.revokeObjectURL(vurl); vurl = URL.createObjectURL(f); const d = new Date(), z = n => String(n).padStart(2, '0'); $('vid').src = vurl; $('vdl').href = vurl; $('vdl').download = `픽셀 밤하늘 축제 ${kind === 'fire' ? '불꽃놀이' : '드론쇼'} ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.${f.type.includes('mp4') ? 'mp4' : 'webm'}`; $('vidDlg').showModal(); }
   catch (e) { console.warn(e); toast('영상을 만들지 못했어요. 한 번 더 해 주세요.'); }
   b.disabled = false; b.classList.remove('live'); b.textContent = '피날레 영상 저장';
 };

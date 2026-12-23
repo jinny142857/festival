@@ -12,9 +12,22 @@ const Show = (() => {
     const hiss = (t, v, f, d, type = 'lowpass') => { const s = ac.createBufferSource(), q = ac.createBiquadFilter(); s.buffer = noise; q.type = type; q.frequency.setValueAtTime(f, t); if (type === 'lowpass') q.frequency.exponentialRampToValueAtTime(60, t + d); s.connect(q).connect(env(v, t, .005, d)); s.start(t, rnd(1)); s.stop(t + d + .1); };
     const tone = (t, f, f2, v, a, d, type = 'sine') => { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + a + d); o.connect(env(v, t, a, d)); o.start(t); o.stop(t + a + d + .1); };
     const ok = () => on && ac && ac.state === 'running';
+    // 배경음악 두 곡(모두 이 앱을 위해 만든 곡): 불꽃놀이는 오르골, 드론쇼는 신시사이저
     const N = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7];
-    const tick = () => { if (!mus || !ac) return; const t = ac.currentTime + .05, b = step % 16; if (b % 8 === 0) for (const f of [[261.6, 392], [220, 329.6], [174.6, 261.6], [196, 293.7]][Math.floor(step / 16) % 4]) tone(t, f, f, .035, .1, 2.6); if (b % 2 === 0 || Math.random() < .3) { const f = N[(step * 3 + Math.floor(rnd(3))) % 7]; tone(t, f, f, .05, .005, 1.1); tone(t, f * 2, f * 2, .014, .005, .6); } step++; };
-    return { wake, tap: () => { const d = ac.createMediaStreamDestination(); master.connect(d); return [d.stream.getAudioTracks()[0], () => master.disconnect(d)]; }, fx: v => on = v, music: v => { mus = v; wake(); clearInterval(mt); if (v) mt = setInterval(tick, 300); },
+    const pad = (t, f, v, d) => { const o = ac.createOscillator(), q = ac.createBiquadFilter(), g = env(v, t, d * .35, d * .85); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = rnd(-8, 8); q.type = 'lowpass'; q.frequency.setValueAtTime(350, t); q.frequency.linearRampToValueAtTime(1100, t + d * .5); q.frequency.linearRampToValueAtTime(400, t + d * 1.2); o.connect(q).connect(g); o.start(t); o.stop(t + d * 1.25); };
+    const SKY = [[220, 261.63, 329.63, 493.88], [174.61, 261.63, 329.63, 440], [196, 261.63, 329.63, 392], [196, 246.94, 293.66, 440]], ARP = [0, 2, 1, 3, 2, 3, 1, 2], TUNE = [659.25, 0, 0, 783.99, 0, 0, 880, 0, 0, 0, 783.99, 0, 659.25, 0, 587.33, 0];
+    const songs = {
+      fire: [.3, (k, t) => { const b = k % 16; if (b % 8 === 0) for (const f of [[261.6, 392], [220, 329.6], [174.6, 261.6], [196, 293.7]][Math.floor(k / 16) % 4]) tone(t, f, f, .035, .1, 2.6); if (b % 2 === 0 || Math.random() < .3) { const f = N[(k * 3 + Math.floor(rnd(3))) % 7]; tone(t, f, f, .05, .005, 1.1); tone(t, f * 2, f * 2, .014, .005, .6); } }],
+      drone: [.136, (k, t) => { const b = k % 16, bar = Math.floor(k / 16), c = SKY[bar % 4];
+        if (!b) for (const f of c) { pad(t, f, .022, 2.2); pad(t, f * 1.003, .016, 2.2); }
+        const f = c[ARP[k % 8]] * (b > 7 ? 2 : 1) * 2; tone(t, f, f, b % 4 ? .022 : .034, .004, .32, 'triangle'); tone(t + .204, f, f, .009, .004, .3, 'triangle');
+        if (b === 0 || b === 6 || b === 10) tone(t, c[0] / 2, c[0] / 2, .12, .01, .34);
+        if (bar > 1) { if (b % 8 === 0) tone(t, 125, 44, .24, .003, .2); if (b % 4 === 2) hiss(t, .018, 7500, .05, 'highpass'); }
+        if (bar > 3 && bar % 8 > 3 && TUNE[b]) { const m = TUNE[b] * (bar % 4 === 3 ? .75 : 1); tone(t, m, m, .05, .02, .7); tone(t + .27, m, m, .016, .02, .6); } }],
+    };
+    let song = 'fire', nextT = 0;
+    const tick = () => { if (!mus || !ac || ac.state !== 'running') return; const [d, play] = songs[song], now = ac.currentTime; if (nextT < now) nextT = now + .06; while (nextT < now + .35) { play(step++, nextT); nextT += d; } };
+    return { wake, tap: () => { const d = ac.createMediaStreamDestination(); master.connect(d); return [d.stream.getAudioTracks()[0], () => master.disconnect(d)]; }, fx: v => on = v, music: v => { mus = v; wake(); clearInterval(mt); step = 0; nextT = 0; if (v) mt = setInterval(tick, 60); }, song: v => { if (v !== song) { song = v; step = 0; nextT = ac ? ac.currentTime + .5 : 0; } },
       launch: () => ok() && tone(ac.currentTime, 420, 1500, .035, .2, .9), boom: (v = 1) => { if (!ok()) return; const t = ac.currentTime; hiss(t, .5 * v, 900, 1.1); tone(t, 110, 38, .5 * v, .005, .5); for (let i = 0; i < 16; i++) hiss(t + .5 + rnd(1.4), .05 * v, 4500, .03, 'highpass'); },
       hum: () => { if (!ok()) return; const t = ac.currentTime; for (const f of [180, 183, 271]) tone(t, f * .7, f, .022, .8, 2.2, 'triangle'); } };
   })();
