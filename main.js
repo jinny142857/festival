@@ -2,7 +2,7 @@
 const $ = i => document.getElementById(i), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 let tt; window.toast = m => { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3500); };
 const ask = t => new Promise(r => { $('askT').textContent = t; const d = $('askDlg'); let v = false; $('askY').onclick = () => { v = true; d.close(); }; $('askN').onclick = () => d.close(); d.onclose = () => r(v); d.showModal(); });
-window.askKey = () => new Promise(r => { const d = $('keyDlg'); let v = ''; $('tkey').value = ''; $('keyF').onsubmit = e => { e.preventDefault(); v = $('tkey').value; if (v) d.close(); }; $('kx').onclick = () => d.close(); d.onclose = () => { $('tkey').value = ''; r(v); }; d.showModal(); });
+window.askKey = () => new Promise(r => { const d = $('keyDlg'); let v = null; $('tkey').value = $('tcode').value = ''; $('keyF').onsubmit = e => { e.preventDefault(); const c = $('tcode').value.replace(/\D/g, ''); if (c && c.length !== 6) return toast('방 코드는 숫자 6자리예요.'); if ($('tkey').value) { v = { key: $('tkey').value, ...(c && { code: c }) }; d.close(); } }; $('kx').onclick = () => d.close(); d.onclose = () => { $('tkey').value = ''; r(v); }; d.showModal(); });
 const view = v => { for (const i of ['start', 'teacher', 'student']) $(i).hidden = i !== v; Show.run(v !== 'student'); };
 const busy = async (b, f) => { b.disabled = true; try { await f(); } catch (e) { console.warn(e); if (!e.silent) toast(/[가-힣]/.test(e.message) ? e.message : '연결하지 못했어요. 잠시 뒤 다시 해 주세요.'); } b.disabled = false; };
 const setSeg = (id, f) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); f(b.dataset.v); });
@@ -42,9 +42,29 @@ setSeg('mode', v => { mode = v; if (v === 'fire') Show.land(); else Show.clear()
 $('one').onclick = () => play(next());
 const setAuto = s => { clearInterval(timer); timer = 0; if (s) { let k = 0; const go = () => { if ($('teacher').hidden) return; play(next(), mode === 'fire' && s < 6 ? { slot: [0, 1, 2][k++ % 3] - 1, hold: 2.4 } : {}); }; go(); timer = setInterval(go, s * 1000); } };
 setSeg('auto', v => setAuto(+v));
-$('fest').onclick = () => { Show.sound.wake(); const a = playable(), n = Math.min(12, Math.max(6, a.length)); $('fest').disabled = true; if (mode === 'drone') { $('mode').querySelector('[data-v=fire]').click(); }
-  for (let i = 0; i < n; i++) setTimeout(() => Show.fire(next(), { slot: [0, 1, 2][i % 3] - 1, hold: 2 }), i * 1500);
-  for (let i = 0; i < n * 3; i++) setTimeout(() => Show.burst(), 300 + i * 500); setTimeout(() => { for (let i = 0; i < 9; i++) setTimeout(() => Show.burst(true), i * 130); $('fest').disabled = false; }, n * 1500 + 600); };
+// 피날레: 승인한 작품을 모두 한 번씩(적으면 6발까지 되풀이) 띄우고, 끝나는 시간(ms)을 돌려준다
+let festJobs = [];
+const finale = () => {
+  Show.sound.wake(); setAuto(0); $('auto').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === '0')); if (mode === 'drone') $('mode').querySelector('[data-v=fire]').click();
+  const a = playable(), n = Math.max(6, a.length), at = (t, f) => festJobs.push(setTimeout(f, t)); festJobs = []; $('fest').disabled = true;
+  for (let i = 0; i < n; i++) at(i * 1500, () => Show.fire(a[i % a.length], { slot: i % 3 - 1, hold: 2 }));
+  for (let i = 0; i < n * 3; i++) at(300 + i * 500, () => Show.burst()); for (let i = 0; i < 9; i++) at(n * 1500 + 600 + i * 130, () => Show.burst(true)); at(n * 1500 + 1800, () => $('fest').disabled = false);
+  return n * 1500 + 6500;
+};
+$('fest').onclick = finale;
+// 피날레 영상 저장: 끝나면 미리 보고 내려받는다. 한 번 더 누르면 거기까지만 저장한다
+let recStop = null, vurl = '';
+$('rec').onclick = async () => {
+  if (recStop) return recStop(); if ($('fest').disabled) return toast('피날레가 끝난 뒤 눌러 주세요.'); Show.sound.wake(); Show.reset(); let r; try { r = Show.record(); } catch (e) { console.warn(e); return toast('이 브라우저에서는 영상을 저장할 수 없어요. 크롬에서 열어 주세요.'); }
+  const total = finale(), t0 = Date.now(), b = $('rec'); b.classList.add('live'); $('box').hidden = true; toast('녹화를 시작했어요. 끝날 때까지 이 탭을 그대로 두세요.');
+  const tick = () => b.textContent = `녹화 중 ${Math.max(0, Math.ceil((total - Date.now() + t0) / 1000))}초`; tick(); const iv = setInterval(tick, 500);
+  await new Promise(ok => { const t = setTimeout(ok, total); recStop = () => { clearTimeout(t); festJobs.forEach(clearTimeout); $('fest').disabled = false; ok(); }; });
+  clearInterval(iv); recStop = null; b.disabled = true; b.textContent = '저장 준비 중';
+  try { const f = await r.stop(); if (!f.size) throw new Error('empty'); if (vurl) URL.revokeObjectURL(vurl); vurl = URL.createObjectURL(f); const d = new Date(), z = n => String(n).padStart(2, '0'); $('vid').src = vurl; $('vdl').href = vurl; $('vdl').download = `픽셀 밤하늘 축제 ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.${f.type.includes('mp4') ? 'mp4' : 'webm'}`; $('vidDlg').showModal(); }
+  catch (e) { console.warn(e); toast('영상을 만들지 못했어요. 한 번 더 해 주세요.'); }
+  b.disabled = false; b.classList.remove('live'); b.textContent = '피날레 영상 저장';
+};
+$('vx').onclick = () => $('vidDlg').close(); $('vidDlg').onclose = () => $('vid').pause();
 setSeg('label', v => Show.label(+v)); flip('snd', v => Show.sound.fx(v)); flip('mus', v => Show.sound.music(v)); flip('hq', v => Show.quality(v));
 $('full').onclick = () => { const d = document; (d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen?.() || Promise.reject()).catch(() => toast('이 화면에서는 전체 화면을 쓸 수 없어요. F11을 눌러 보세요.')); };
 let idle; const wake = () => { $('teacher').classList.remove('quiet'); clearTimeout(idle); idle = setTimeout(() => { if (document.fullscreenElement && $('box').hidden && !document.querySelector('dialog[open]')) $('teacher').classList.add('quiet'); }, 4000); };

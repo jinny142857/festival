@@ -14,7 +14,7 @@ const Show = (() => {
     const ok = () => on && ac && ac.state === 'running';
     const N = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7];
     const tick = () => { if (!mus || !ac) return; const t = ac.currentTime + .05, b = step % 16; if (b % 8 === 0) for (const f of [[261.6, 392], [220, 329.6], [174.6, 261.6], [196, 293.7]][Math.floor(step / 16) % 4]) tone(t, f, f, .035, .1, 2.6); if (b % 2 === 0 || Math.random() < .3) { const f = N[(step * 3 + Math.floor(rnd(3))) % 7]; tone(t, f, f, .05, .005, 1.1); tone(t, f * 2, f * 2, .014, .005, .6); } step++; };
-    return { wake, fx: v => on = v, music: v => { mus = v; wake(); clearInterval(mt); if (v) mt = setInterval(tick, 300); },
+    return { wake, tap: () => { const d = ac.createMediaStreamDestination(); master.connect(d); return [d.stream.getAudioTracks()[0], () => master.disconnect(d)]; }, fx: v => on = v, music: v => { mus = v; wake(); clearInterval(mt); if (v) mt = setInterval(tick, 300); },
       launch: () => ok() && tone(ac.currentTime, 420, 1500, .035, .2, .9), boom: (v = 1) => { if (!ok()) return; const t = ac.currentTime; hiss(t, .5 * v, 900, 1.1); tone(t, 110, 38, .5 * v, .005, .5); for (let i = 0; i < 16; i++) hiss(t + .5 + rnd(1.4), .05 * v, 4500, .03, 'highpass'); },
       hum: () => { if (!ok()) return; const t = ac.currentTime; for (const f of [180, 183, 271]) tone(t, f * .7, f, .022, .8, 2.2, 'triangle'); } };
   })();
@@ -145,13 +145,25 @@ const Show = (() => {
   }
   function drone(w) { if (!ready) return; const { c, S } = place(0, false), D = sparks(w, true); if (!D.list.length) return; const lift = fleet ? 2 : 2.9; fly(D.list, S * .94, c, D.cell); fleet.d = tag(w, c, S * .94, D.h); fleet.on = clock + lift; }
   const land = () => { if (fleet) fly([], 1, new T.Vector3(0, 10, ZA), .02, true); };
+  const reset = () => { for (const s of shows) { drop(s.p); s.d?.remove(); } shows = []; if (fleet) { drop(fleet.p); fleet.d?.remove(); fleet = null; } tags.textContent = ''; };
   const clear = () => { for (const s of shows) if (s.off && s.off > clock) s.off = clock; };
 
   /* ---------- 진행 ---------- */
   function step(dt) {
     clock += dt; U.t.value = clock; flash.intensity *= Math.exp(-dt * 2.6);
     shows = shows.filter(s => { if (s.at && clock >= s.at) { s.hit(); s.at = 0; } if (s.d) s.d.style.opacity = clock > s.on && clock < s.off ? 1 : 0; if (clock < s.end) return true; drop(s.p); s.d?.remove(); return false; });
-    if (fleet?.d) fleet.d.style.opacity = clock > fleet.on ? 1 : 0; R.render(scene, cam);
+    if (fleet?.d) fleet.d.style.opacity = clock > fleet.on ? 1 : 0; R.render(scene, cam); tape?.();
+  }
+  /* ---------- 녹화: 무대와 이름표를 한 캔버스에 겹쳐 그린다 ---------- */
+  let tape = null;
+  function record() {
+    const type = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.640028,opus', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].find(t => window.MediaRecorder?.isTypeSupported(t)); if (!type || !ready) throw new Error('no recorder');
+    const k = Math.min(1920 / innerWidth, 1080 / innerHeight), c = document.createElement('canvas'); c.width = Math.round(innerWidth * k / 2) * 2; c.height = Math.round(innerHeight * k / 2) * 2; const g = c.getContext('2d', { alpha: false });
+    tape = () => { g.globalAlpha = 1; g.shadowBlur = 0; g.drawImage(cvs, 0, 0, c.width, c.height); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = '#f3f6ff'; g.shadowColor = '#0b1436';
+      for (const d of tags.children) { const s = getComputedStyle(d); if (!d.textContent || +s.opacity < .02) continue; g.globalAlpha = +s.opacity; g.shadowBlur = 12 * k; g.font = `400 ${parseFloat(s.fontSize) * k}px Jua, sans-serif`; g.fillText(d.textContent, parseFloat(d.style.left) / 100 * c.width, parseFloat(d.style.top) / 100 * c.height); } };
+    step(0); const st = c.captureStream(30), bits = []; let cut = () => {}; try { const [a, off] = sound.tap(); st.addTrack(a); cut = off; } catch (e) { console.warn(e); }
+    const m = new MediaRecorder(st, { mimeType: type, videoBitsPerSecond: 10e6 }); m.ondataavailable = e => { if (e.data.size) bits.push(e.data); }; m.start(1000);
+    return { stop: () => new Promise(ok => { m.onstop = () => { tape = null; cut(); st.getTracks().forEach(t => t.stop()); ok(new Blob(bits, { type: type.split(';')[0] })); }; m.state === 'inactive' ? m.onstop() : m.stop(); }) };
   }
   const loop = t => { raf = requestAnimationFrame(loop); const dt = Math.min(.05, (t - prev) / 1000 || 0); prev = t; step(dt); };
   const run = v => { active = v; if (!ready) return; cancelAnimationFrame(raf); if (v && !window.STILL) { prev = performance.now(); raf = requestAnimationFrame(loop); } };
@@ -162,5 +174,5 @@ const Show = (() => {
       R = new T.WebGLRenderer({ canvas: cvs, antialias: true, powerPreference: 'high-performance' }); scene = new T.Scene(); cam = new T.PerspectiveCamera(FOV, 1, .5, 400); cam.position.set(0, 7.5, 39); cam.rotation.x = .155; U = { t: { value: 0 }, px: { value: 1 } }; size(); cam.updateMatrixWorld(); village(); addEventListener('resize', size); ready = true; run(active);
     } catch (e) { console.warn(e); toast('무대를 그리지 못했어요. 새로고침하거나 다른 브라우저로 열어 주세요.'); throw e; }
   }
-  return { boot, run, fire, drone, burst, land, clear, sound, step, label: v => { labelMode = v; tags.querySelectorAll('.tag').forEach(txt); }, quality: v => { hi = v; if (ready) size(); }, wide: () => innerWidth > innerHeight * 1.5 };
+  return { boot, record, run, fire, drone, burst, land, clear, reset, sound, step, label: v => { labelMode = v; tags.querySelectorAll('.tag').forEach(txt); }, quality: v => { hi = v; if (ready) size(); }, wide: () => innerWidth > innerHeight * 1.5 };
 })();

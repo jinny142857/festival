@@ -1,6 +1,6 @@
 // 수업 방 서버 (Vercel 함수 + Neon). 데이터베이스 주소는 이 파일 밖의 환경 변수에만 있습니다.
 import { neon } from '@neondatabase/serverless';
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
 let db; const conn = () => db ||= neon(process.env.DATABASE_URL);
 const hash = s => createHash('sha256').update(String(s)).digest('hex');
@@ -19,20 +19,24 @@ async function tables(sql) {
   await sql`create index if not exists px_works_code on px_works (code, id)`;
   made = true;
 }
-const owner = async (sql, b) => { const r = await sql`select 1 from px_rooms where code = ${String(b.code)} and owner = ${hash(b.token)}`; if (!r.length) throw new Stop('수업 방을 찾을 수 없어요. 방을 다시 만들어 주세요.', 403); };
+// 이어 열기용 열쇠: 교사 비밀번호와 방 코드로 계산한다. 방 데이터를 바꾸지 않아서 원래 창도 그대로 쓸 수 있다.
+const spare = code => createHmac('sha256', process.env.TEACHER_KEY).update('room:' + code).digest('base64url');
+const owns = async (sql, b) => { const code = String(b.code); if (process.env.TEACHER_KEY && same(b.token ?? '', spare(code))) return (await sql`select 1 from px_rooms where code = ${code}`).length > 0; return (await sql`select 1 from px_rooms where code = ${code} and owner = ${hash(b.token)}`).length > 0; };
+const teacher = b => { const key = process.env.TEACHER_KEY; if (!key) throw new Stop('서버에 교사 비밀번호(TEACHER_KEY)가 아직 없어요.', 500); if (!same(b.key ?? '', key)) throw new Stop('교사 비밀번호가 맞지 않아요.', 403); };
+const owner = async (sql, b) => { if (!await owns(sql, b)) throw new Stop('수업 방을 찾을 수 없어요. 방을 다시 만들어 주세요.', 403); };
 const member = async (sql, b) => { const r = await sql`select name from px_members where code = ${String(b.code)} and who = ${hash(b.token)}`; if (!r.length) throw new Stop('수업이 끝났거나 입장이 풀렸어요. 다시 들어와 주세요.', 403); return r[0].name; };
 
 const actions = {
   /* 교사 */
   async open(sql, b) {
-    const key = process.env.TEACHER_KEY; if (!key) throw new Stop('서버에 교사 비밀번호(TEACHER_KEY)가 아직 없어요.', 500);
-    if (!same(b.key ?? '', key)) throw new Stop('교사 비밀번호가 맞지 않아요.', 403);
+    teacher(b);
     await tables(sql); await sql`delete from px_rooms where created < now() - interval '30 days'`;
     const t = token();
     for (let i = 0; i < 6; i++) { const code = String(randomInt(100000, 1000000)); const r = await sql`insert into px_rooms (code, owner) values (${code}, ${hash(t)}) on conflict do nothing returning code`; if (r.length) return { code, token: t }; }
     throw new Stop('방을 만들지 못했어요. 다시 눌러 주세요.', 500);
   },
-  async resume(sql, b) { const r = await sql`select 1 from px_rooms where code = ${String(b.code)} and owner = ${hash(b.token)}`; return { ok: r.length > 0 }; },
+  async reopen(sql, b) { teacher(b); const code = String(b.code); await tables(sql); if (!(await sql`select 1 from px_rooms where code = ${code}`).length) throw new Stop(GONE, 404); return { code, token: spare(code) }; },
+  async resume(sql, b) { return { ok: await owns(sql, b) }; },
   async watch(sql, b) {
     await owner(sql, b); const code = String(b.code), after = Number.isInteger(b.after) ? b.after : 0;
     const [m, all, fresh] = await Promise.all([sql`select count(*)::int as n from px_members where code = ${code}`, sql`select id, status from px_works where code = ${code} order by id`, sql`select id, name, title, size, palette, pixels, status from px_works where code = ${code} and id > ${after} order by id limit 60`]);

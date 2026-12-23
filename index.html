@@ -65,6 +65,8 @@ input[type=text],input[type=password]{width:100%;height:50px;padding:0 14px;bord
 .w div div{display:flex;gap:6px;flex-wrap:wrap}.empty{color:var(--dim);padding:6px 0 16px}
 dialog{border:1px solid var(--line);border-radius:22px;background:var(--panel);color:var(--snow);padding:26px;width:min(560px,calc(100% - 32px));max-height:calc(100% - 32px)}
 dialog::backdrop{background:#050a20b3}
+.dl{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:12px;background:var(--red);color:#fff;font-weight:700;text-decoration:none}
+#rec.live{background:var(--red);color:#fff;border-color:var(--red)}
 dialog h2{font-size:28px;margin-bottom:12px}dialog .row{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
 #code{font:400 clamp(60px,15vw,104px)/1 Jua,sans-serif;letter-spacing:.06em;margin:4px 0 14px}
 #qr{background:#fff;border-radius:14px;padding:12px;width:190px;height:190px}#qr img,#qr svg{width:100%;height:100%;display:block}
@@ -78,7 +80,7 @@ dialog h2{font-size:28px;margin-bottom:12px}dialog .row{display:flex;gap:8px;mar
   <div class="seg" id="mode"><button data-v="fire" class="on">불꽃놀이</button><button data-v="drone">드론쇼</button></div>
   <button class="go" id="one">한 작품 띄우기</button>
   <div class="seg" id="auto"><span>자동</span><button data-v="0" class="on">끔</button><button data-v="5">5초</button><button data-v="10">10초</button></div>
-  <button id="fest">축제 피날레</button>
+  <button id="fest">축제 피날레</button><button id="rec">피날레 영상 저장</button>
   <div class="seg" id="label"><span>글자</span><button data-v="2" class="on">이름과 제목</button><button data-v="1">제목</button><button data-v="0">숨김</button></div>
   <button id="snd" class="on" aria-pressed="true">소리</button><button id="mus" aria-pressed="false">음악</button>
   <button id="hq" class="on" aria-pressed="true">고화질</button><button id="full">전체 화면</button>
@@ -132,7 +134,8 @@ dialog h2{font-size:28px;margin-bottom:12px}dialog .row{display:flex;gap:8px;mar
  <div class="row"><button class="go" type="submit">들어가기</button><button type="button" id="jx">취소</button></div></form></dialog>
 <dialog id="sendDlg"><form method="dialog" id="sendF"><h2>작품 제목</h2><input type="text" id="wtitle" maxlength="16" autocomplete="off" aria-label="작품 제목" placeholder="예: 눈 오는 날 고양이">
  <div class="row"><button class="go" type="submit">보내기</button><button type="button" id="sx">더 그리기</button></div></form></dialog>
-<dialog id="keyDlg"><form method="dialog" id="keyF"><h2>교사 비밀번호</h2><input type="password" id="tkey" autocomplete="current-password" aria-label="교사 비밀번호"><div class="row"><button class="go" type="submit">방 만들기</button><button type="button" id="kx">취소</button></div></form></dialog>
+<dialog id="keyDlg"><form method="dialog" id="keyF"><h2>교사 비밀번호</h2><input type="password" id="tkey" autocomplete="current-password" aria-label="교사 비밀번호"><label style="display:block;margin-top:14px">이미 만든 방 이어 열기<input type="text" id="tcode" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="새 방이면 비워 두세요"></label><div class="row"><button class="go" type="submit">확인</button><button type="button" id="kx">취소</button></div></form></dialog>
+<dialog id="vidDlg"><h2>피날레 영상</h2><video id="vid" controls playsinline style="width:100%;border-radius:12px;background:#000"></video><div class="row"><a id="vdl" class="dl">내려받기</a><button id="vx">닫기</button></div></dialog>
 <dialog id="askDlg"><h2 id="askT"></h2><div class="row"><button class="go" id="askY">네</button><button id="askN">아니요</button></div></dialog>
 <div id="toast" role="status" hidden></div>
 
