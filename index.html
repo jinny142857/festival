@@ -42,7 +42,7 @@ input[type=text],input[type=password]{width:100%;height:50px;padding:0 14px;bord
 <section id="start" class="view"><div>
  <h1>픽셀 밤하늘 축제</h1>
  <p>우리가 그린 픽셀 그림이 마을 하늘에 불꽃과 드론으로 떠올라요.</p>
- <div class="row"><button class="go" id="asTeacher">수업 방 만들기</button><button id="asStudent">코드로 들어가기</button></div>
+ <div class="row"><button class="go" id="asTeacher">수업 방 만들기</button><button id="asStudent">코드로 들어가기</button><button id="asResume" hidden>기존 방 이어 열기 (교사)</button></div>
  <p id="note" hidden>체험판이에요. 이 기기 안에서만 교사와 학생 화면이 이어집니다.</p>
 </div></section>
 
@@ -134,7 +134,7 @@ dialog h2{font-size:28px;margin-bottom:12px}dialog .row{display:flex;gap:8px;mar
  <div class="row"><button class="go" type="submit">들어가기</button><button type="button" id="jx">취소</button></div></form></dialog>
 <dialog id="sendDlg"><form method="dialog" id="sendF"><h2>작품 제목</h2><input type="text" id="wtitle" maxlength="16" autocomplete="off" aria-label="작품 제목" placeholder="예: 눈 오는 날 고양이">
  <div class="row"><button class="go" type="submit">보내기</button><button type="button" id="sx">더 그리기</button></div></form></dialog>
-<dialog id="keyDlg"><form method="dialog" id="keyF"><h2>교사 비밀번호</h2><input type="password" id="tkey" autocomplete="current-password" aria-label="교사 비밀번호"><label style="display:block;margin-top:14px">이미 만든 방 이어 열기<input type="text" id="tcode" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="새 방이면 비워 두세요"></label><div class="row"><button class="go" type="submit">확인</button><button type="button" id="kx">취소</button></div></form></dialog>
+<dialog id="keyDlg"><form method="dialog" id="keyF"><h2 id="keyT">교사 비밀번호</h2><input type="password" id="tkey" autocomplete="current-password" aria-label="교사 비밀번호"><label id="tcodeL" style="display:block;margin-top:14px">방 코드<input type="text" id="tcode" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="숫자 6자리"></label><div class="row"><button class="go" type="submit">확인</button><button type="button" id="kx">취소</button></div></form></dialog>
 <dialog id="vidDlg"><h2>피날레 영상</h2><video id="vid" controls playsinline style="width:100%;border-radius:12px;background:#000"></video><div class="row"><a id="vdl" class="dl">내려받기</a><button id="vx">닫기</button></div></dialog>
 <dialog id="finDlg"><h2 id="finT">어떤 피날레로 할까요?</h2><p id="finP" style="color:var(--dim)"></p><div class="row"><button class="go" id="finF">불꽃놀이</button><button class="go" id="finD">드론쇼</button><button id="finX">취소</button></div></dialog>
 <dialog id="askDlg"><h2 id="askT"></h2><div class="row"><button class="go" id="askY">네</button><button id="askN">아니요</button></div></dialog>

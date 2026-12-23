@@ -47,11 +47,11 @@ const Neon = () => {
   const after = async p => { await p; if (running) await running.catch(() => {}); await pull(); };
   return {
     demo: false,
-    async openRoom() {
+    async openRoom(again) {
       const old = load(K); works = []; subs.sent = false;
-      if (old && (await call('resume', old)).ok) { me = old; return me.code; }
-      const a = await window.askKey(); if (!a) throw Object.assign(new Error('취소'), { silent: true });
-      me = null; me = a.code ? await call('reopen', a) : await call('open', a); keep(K, me); return me.code;
+      if (!again && old && (await call('resume', old)).ok) { me = old; return me.code; }
+      const a = await window.askKey(again, old?.code); if (!a) throw Object.assign(new Error('취소'), { silent: true });
+      me = null; me = again ? await call('reopen', a) : await call('open', a); keep(K, me); return me.code;
     },
     watchMembers(cb) { subs.m = cb; return () => subs.m = null; },
     watchWorks(cb) { subs.w = cb; beat(); return () => { subs.w = null; clearTimeout(timer); }; },

@@ -2,7 +2,7 @@
 const $ = i => document.getElementById(i), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 let tt; window.toast = m => { $('toast').textContent = m; $('toast').hidden = false; clearTimeout(tt); tt = setTimeout(() => $('toast').hidden = true, 3500); };
 const ask = t => new Promise(r => { $('askT').textContent = t; const d = $('askDlg'); let v = false; $('askY').onclick = () => { v = true; d.close(); }; $('askN').onclick = () => d.close(); d.onclose = () => r(v); d.showModal(); });
-window.askKey = () => new Promise(r => { const d = $('keyDlg'); let v = null; $('tkey').value = $('tcode').value = ''; $('keyF').onsubmit = e => { e.preventDefault(); const c = $('tcode').value.replace(/\D/g, ''); if (c && c.length !== 6) return toast('방 코드는 숫자 6자리예요.'); if ($('tkey').value) { v = { key: $('tkey').value, ...(c && { code: c }) }; d.close(); } }; $('kx').onclick = () => d.close(); d.onclose = () => { $('tkey').value = ''; r(v); }; d.showModal(); });
+window.askKey = (again, code = '') => new Promise(r => { const d = $('keyDlg'); let v = null; $('keyT').textContent = again ? '기존 방 이어 열기' : '새 수업 방 만들기'; $('tkey').value = ''; $('tkey').placeholder = '교사 비밀번호'; $('tcode').value = code; $('tcodeL').hidden = !again; $('keyF').onsubmit = e => { e.preventDefault(); const c = $('tcode').value.replace(/\D/g, ''); if (!$('tkey').value) return $('tkey').focus(); if (again && c.length !== 6) return $('tcode').focus(); v = { key: $('tkey').value, ...(again && { code: c }) }; d.close(); }; $('kx').onclick = () => d.close(); d.onclose = () => { $('tkey').value = ''; r(v); }; d.showModal(); });
 const view = v => { for (const i of ['start', 'teacher', 'student']) $(i).hidden = i !== v; Show.run(v !== 'student'); };
 const busy = async (b, f) => { b.disabled = true; try { await f(); } catch (e) { console.warn(e); if (!e.silent) toast(/[가-힣]/.test(e.message) ? e.message : '연결하지 못했어요. 잠시 뒤 다시 해 주세요.'); } b.disabled = false; };
 const setSeg = (id, f) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); f(b.dataset.v); });
@@ -14,13 +14,14 @@ let works = [], known = new Set(), first = true, turn = 0, mode = 'fire', timer 
 const playable = () => { const a = works.filter(w => w.status === 'approved'); return a.length ? a : PX.samples(); };
 const next = () => { const a = playable(); return a[turn++ % a.length]; };
 const url = () => location.href.split('#')[0] + '#join-' + code;
-$('asTeacher').onclick = e => busy(e.currentTarget, async () => {
-  Show.sound.wake(); code = await store.openRoom(); $('bcode').textContent = $('code').textContent = code; $('link').textContent = store.demo ? '체험판에서는 아래 막대의 ‘학생 화면 체험’을 누르면 바로 들어갈 수 있어요. 학생 기기로 접속하려면 인터넷에 올려야 해요.' : url();
+const openStage = (b, again) => busy(b, async () => {
+  Show.sound.wake(); code = await store.openRoom(again); $('bcode').textContent = $('code').textContent = code; $('link').textContent = store.demo ? '체험판에서는 아래 막대의 ‘학생 화면 체험’을 누르면 바로 들어갈 수 있어요. 학생 기기로 접속하려면 인터넷에 올려야 해요.' : url();
   $('qr').hidden = store.demo; if (!store.demo) { if (!window.qrcode) await loadJS(window.QR_SRC || 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'); const q = qrcode(0, 'M'); q.addData(url()); q.make(); $('qr').innerHTML = q.createSvgTag({ scalable: true, margin: 0 }); }
   view('teacher'); offs.forEach(f => f()); first = true; known = new Set();
   offs = [store.watchMembers(n => $('bn').textContent = `학생 ${n}명`), store.watchWorks(ws => { works = ws; list(); for (const w of ws) if (!known.has(w.id)) { known.add(w.id); if (!first && w.status === 'pending' && !$('teacher').hidden) toast(`${w.name}의 작품이 도착했어요.`); } first = false; })];
   $('roomDlg').showModal();
 });
+$('asTeacher').onclick = e => openStage(e.currentTarget, false); $('asResume').onclick = e => openStage(e.currentTarget, true); $('asResume').hidden = store.demo;
 $('badge').onclick = () => $('roomDlg').showModal(); $('roomGo').onclick = () => $('roomDlg').close();
 $('endRoom').onclick = async () => { $('roomDlg').close(); if (!await ask('작품을 모두 지우고 수업을 끝낼까요? 지운 작품은 되돌릴 수 없어요.')) return; busy($('endRoom'), async () => { offs.forEach(f => f()); offs = []; await store.endRoom(); works = []; list(); setAuto(0); $('auto').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === '0')); view('start'); }); };
 function card(w) {
