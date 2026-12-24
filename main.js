@@ -68,9 +68,10 @@ $('rec').onclick = async () => {
   if (recStop) return recStop(); if ($('fest').disabled) return toast('피날레가 끝난 뒤 눌러 주세요.'); const kind = await chooseFinale(true); if (!kind) return; $('box').hidden = true;
   if (!Show.canFilm()) return recordLive(kind);
   calm(kind); const p = plan(kind), d = $('filmDlg'), t0 = Date.now(); let stop = false; $('filmX').onclick = () => { stop = true; }; d.oncancel = e => { e.preventDefault(); stop = true; };
-  const progress = v => { $('filmB').value = v; const s = (Date.now() - t0) / 1000, left = v > .03 ? Math.ceil(s / v - s) : 0; $('filmP').textContent = `${Math.floor(v * 100)}%${left ? `, 약 ${left < 60 ? left + '초' : Math.ceil(left / 60) + '분'} 남음` : ''}`; };
+  const progress = (v, note) => { $('filmB').value = v; const s = (Date.now() - t0) / 1000, left = v > .03 ? Math.ceil(s / v - s) : 0; $('filmP').textContent = note ? `${Math.floor(v * 100)}%, ${note}` : `${Math.floor(v * 100)}%${left ? `, 약 ${left < 60 ? left + '초' : Math.ceil(left / 60) + '분'} 남음` : ''}`; };
+  const guard = e => { e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', guard); // 만드는 중에 실수로 닫히지 않게 묻는다
   progress(0); d.showModal(); let f = null, err = null; try { f = await Show.film({ kind, music: $('finMus').checked, jobs: p.jobs, total: p.total, progress, stopped: () => stop }); } catch (e) { console.warn(e); err = e; }
-  d.close(); try { if (f) showFilm(f, kind); else if (err) toast('영상을 만들지 못했어요. 크롬에서 다시 해 주세요.'); } catch (e) { console.warn(e); toast('영상을 만들지 못했어요. 다시 해 주세요.'); }
+  removeEventListener('beforeunload', guard); d.close(); try { if (f) showFilm(f, kind); else if (err) toast('영상을 만들지 못했어요. 크롬에서 다시 해 주세요.'); } catch (e) { console.warn(e); toast('영상을 만들지 못했어요. 다시 해 주세요.'); }
 };
 // 한 장면씩 만들 수 없는 옛 브라우저에서만 쓰는 실시간 녹화. 한 번 더 누르면 거기까지 저장한다
 const recordLive = async kind => {

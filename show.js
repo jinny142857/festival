@@ -31,9 +31,13 @@ const Show = (() => {
     return { wake,
       // 영상용: 소리를 실제로 틀지 않고 같은 시간표로 따로 계산한다
       film: (kind, music, secs) => {
-        const old = { ac, master, song, step, nextT }; ac = new OfflineAudioContext(2, Math.ceil(secs * 48000), 48000); master = ac.createDynamicsCompressor(); master.connect(ac.destination); if (!noise) { noise = ac.createBuffer(1, 96000, 48000); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-        song = kind; step = 0; nextT = 0; const off = ac; film = { t: 0, music }; const end = () => { if (!film) return; film = null; ({ ac, master, song, step, nextT } = old); };
-        return { at: t => { film.t = t; tick(); }, end, render: () => { end(); return off.startRendering(); } };
+        // 4초씩 나눠 계산해 이어 붙인다. 통째로 하면 작품 수에 따라 시간이 크게 늘어난다
+        const SR = 48000, SEG = 4, TAIL = 5, old = { ac, master, song, step, nextT }, len = Math.ceil(secs * SR), mix = [new Float32Array(len), new Float32Array(len)], jobs = []; let base = 0;
+        if (!noise) { noise = new AudioBuffer({ length: SR * 2, sampleRate: SR }); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+        const open = () => { ac = new OfflineAudioContext(2, (SEG + TAIL) * SR, SR); master = ac.destination; }, shut = () => { const at = base * SR; jobs.push(ac.startRendering().then(b => { for (let k = 0; k < 2; k++) { const d = b.getChannelData(k), m = mix[k], n = Math.min(d.length, len - at); for (let i = 0; i < n; i++) m[at + i] += d[i]; } })); jobs.at(-1).catch(() => {}); };
+        song = kind; step = 0; nextT = 0; open(); film = { t: 0, music }; const end = () => { if (!film) return; film = null; ({ ac, master, song, step, nextT } = old); };
+        return { at: t => { while (t >= base + SEG) { shut(); base += SEG; nextT -= SEG; open(); } film.t = t - base; tick(); }, end,
+          render: async () => { shut(); end(); await Promise.all(jobs); const o = new OfflineAudioContext(2, len, SR), b = o.createBuffer(2, len, SR), q = o.createBufferSource(); mix.forEach((m, k) => b.copyToChannel(m, k)); q.buffer = b; q.connect(o.createDynamicsCompressor()).connect(o.destination); q.start(); return o.startRendering(); } };
       },
       tap: () => { const d = ac.createMediaStreamDestination(); master.connect(d); return [d.stream.getAudioTracks()[0], () => master.disconnect(d)]; }, fx: v => on = v, music: v => { mus = v; wake(); clearInterval(mt); step = 0; nextT = 0; if (v) mt = setInterval(() => film || tick(), 60); }, song: v => { if (v !== song) { song = v; step = 0; nextT = ac ? now() + .5 : 0; } },
       launch: () => ok() && tone(now(), 420, 1500, .035, .2, .9), boom: (v = 1) => { if (!ok()) return; const t = now(); hiss(t, .5 * v, 900, 1.1); tone(t, 110, 38, .5 * v, .005, .5); for (let i = 0; i < 16; i++) hiss(t + .5 + rnd(1.4), .05 * v, 4500, .03, 'highpass'); },
@@ -211,7 +215,7 @@ const Show = (() => {
         const f = new VideoFrame(c, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); ve.encode(f, { keyFrame: i % 60 === 0 }); f.close();
         if (i % 5 === 0) progress(i / N * .95); await breathe(); while (ve.encodeQueueSize > 6 && !bad) await new Promise(r => setTimeout(r, 4));
       }
-      await ve.flush(); if (bad) throw bad; const b = await snd.render();
+      progress(.95, '소리를 합치는 중이에요.'); await ve.flush(); if (bad) throw bad; const b = await snd.render(); if (stopped()) return null; progress(.98, '영상 파일로 묶는 중이에요.');
       ae = new AudioEncoder({ output: (k, m) => mux.addAudioChunk(k, m), error: e => bad = e }); ae.configure(acfg); const L = b.getChannelData(0), Rr = b.getChannelData(1), S = 4800;
       for (let o = 0; o < b.length; o += S) { const n = Math.min(S, b.length - o), d = new Float32Array(n * 2); d.set(L.subarray(o, o + n)); d.set(Rr.subarray(o, o + n), n); const a = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(o / 48000 * 1e6), data: d }); ae.encode(a); a.close(); }
       await ae.flush(); if (bad) throw bad; mux.finalize(); progress(1); return new Blob([mux.target.buffer], { type: 'video/mp4' });
