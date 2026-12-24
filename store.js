@@ -35,9 +35,11 @@ const Neon = () => {
   let running = null;
   const pull = () => running ||= (async () => {
     try {
-      const mine = me, r = await call('watch', { after: works.reduce((a, w) => Math.max(a, w.id), 0) }); if (mine !== me) return;
-      const st = new Map(r.all), had = works.map(w => w.id + w.status).join(); works = [...works, ...r.fresh].filter(w => st.has(w.id)).map(w => ({ ...w, status: st.get(w.id) }));
-      if (r.fresh.length) touched = Date.now(); if (works.map(w => w.id + w.status).join() !== had || !subs.sent) { subs.sent = true; subs.w?.(works.slice()); } subs.m?.(r.members);
+      const mine = me, last = () => works.reduce((a, w) => Math.max(a, w.id), 0); let r = await call('watch', { after: last() }); if (mine !== me) return;
+      // 한 번에 60개까지 오므로, 더 있으면 끝까지 이어서 받은 뒤에 화면에 알린다
+      const got = [...r.fresh]; while (r.fresh.length >= 60) { r = await call('watch', { after: r.fresh.at(-1).id }); if (mine !== me) return; got.push(...r.fresh); }
+      const st = new Map(r.all), had = works.map(w => w.id + w.status).join(); works = [...works, ...got].filter(w => st.has(w.id)).map(w => ({ ...w, status: st.get(w.id) }));
+      if (got.length) touched = Date.now(); if (works.map(w => w.id + w.status).join() !== had || !subs.sent) { subs.sent = true; subs.w?.(works.slice()); } subs.m?.(r.members);
     } finally { running = null; }
   })();
   const beat = async () => { clearTimeout(timer); if (!subs.w) return; if (document.hidden || Date.now() - touched > 36e5) { slept = true; return; } slept = false; try { await pull(); } catch (e) { console.warn(e); } if (subs.w) { clearTimeout(timer); timer = setTimeout(beat, 2500); } };
@@ -56,6 +58,7 @@ const Neon = () => {
     watchMembers(cb) { subs.m = cb; return () => subs.m = null; },
     watchWorks(cb) { subs.w = cb; beat(); return () => { subs.w = null; clearTimeout(timer); }; },
     setStatus: (w, status) => after(call('status', { id: w.id, status })), remove: w => after(call('remove', { id: w.id })),
+    refresh: () => after(Promise.resolve()),
     async endRoom() { await call('end'); keep(K, null); me = null; works = []; },
     async join(code, name) { const s = load(S), r = await call('join', { code, name, token: s?.code === code ? s.token : undefined }); me = { code, token: r.token }; keep(S, me); },
     async submit(w) { await call('submit', { title: w.title, size: w.size, palette: w.palette, pixels: w.pixels }); mineBeat(); },

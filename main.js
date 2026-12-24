@@ -37,6 +37,7 @@ function list() {
   L.append(h); p.length ? L.append(...p.map(card)) : L.append(el('p', 'empty', '새 작품이 오면 여기에 나타나요.'));
   L.append(el('h3', '', a.length ? `승인한 작품 ${a.length}` : '예시 작품')); if (!a.length) L.append(el('p', 'empty', '승인한 작품이 생기면 예시 대신 학생 작품이 떠요.')); L.append(...(a.length ? a : PX.samples()).map(card)); L.scrollTop = top;
 }
+$('expo').onclick = e => busy(e.currentTarget, async () => { await store.refresh?.(); const a = works.filter(w => w.status === 'approved'); if (!a.length) return toast('승인한 작품이 아직 없어요.'); const u = URL.createObjectURL(new Blob([JSON.stringify({ works: a.map(({ name, title, size, palette, pixels }) => ({ name, title, size, palette, pixels })) })], { type: 'application/json' })), l = el('a'); l.href = u; l.download = `픽셀 작품 ${a.length}개.json`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 60000); toast(`승인한 작품 ${a.length}개를 파일로 저장했어요.`); });
 $('openBox').onclick = () => { $('box').hidden = !$('box').hidden; }; $('closeBox').onclick = () => $('box').hidden = true;
 const play = (w, o) => { Show.sound.wake(); Show[mode](w, o); };
 setSeg('mode', v => { festEnd(); mode = v; Show.sound.song(v); if (v === 'fire') Show.land(); else Show.clear(); });
@@ -65,7 +66,7 @@ $('fest').onclick = async () => { const k = await chooseFinale(false); if (k) fi
 let recStop = null, vurl = '';
 const showFilm = (f, kind) => { if (!f.size) throw new Error('empty'); if (vurl) URL.revokeObjectURL(vurl); vurl = URL.createObjectURL(f); const d = new Date(), z = n => String(n).padStart(2, '0'); $('vid').src = vurl; $('vdl').href = vurl; $('vdl').download = `픽셀 밤하늘 축제 ${kind === 'fire' ? '불꽃놀이' : '드론쇼'} ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}.${f.type.includes('mp4') ? 'mp4' : 'webm'}`; $('vidDlg').showModal(); };
 $('rec').onclick = async () => {
-  if (recStop) return recStop(); if ($('fest').disabled) return toast('피날레가 끝난 뒤 눌러 주세요.'); const kind = await chooseFinale(true); if (!kind) return; $('box').hidden = true;
+  if (recStop) return recStop(); if ($('fest').disabled) return toast('피날레가 끝난 뒤 눌러 주세요.'); try { await store.refresh?.(); } catch (e) { console.warn(e); return toast('작품을 다 불러오지 못했어요. 인터넷을 확인하고 다시 눌러 주세요.'); } const kind = await chooseFinale(true); if (!kind) return; $('box').hidden = true;
   if (!Show.canFilm()) return recordLive(kind);
   calm(kind); const p = plan(kind), d = $('filmDlg'), t0 = Date.now(); let stop = false; $('filmX').onclick = () => { stop = true; }; d.oncancel = e => { e.preventDefault(); stop = true; };
   const progress = (v, note) => { $('filmB').value = v; const s = (Date.now() - t0) / 1000, left = v > .03 ? Math.ceil(s / v - s) : 0; $('filmP').textContent = note ? `${Math.floor(v * 100)}%, ${note}` : `${Math.floor(v * 100)}%${left ? `, 약 ${left < 60 ? left + '초' : Math.ceil(left / 60) + '분'} 남음` : ''}`; };
