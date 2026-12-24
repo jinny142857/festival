@@ -6,12 +6,13 @@ const Show = (() => {
 
   /* ---------- 소리 ---------- */
   const sound = (() => {
-    let ac, master, noise, on = true, mus = false, mt = 0, step = 0;
-    const wake = () => { try { if (!ac) { ac = new (window.AudioContext || webkitAudioContext)(); master = ac.createDynamicsCompressor(); master.connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } ac.resume(); } catch {} };
+    let film = null, ac, master, noise, on = true, mus = false, mt = 0, step = 0;
+    const now = () => film ? film.t : ac.currentTime;
+    const wake = () => { if (film) return; try { if (!ac) { ac = new (window.AudioContext || webkitAudioContext)(); master = ac.createDynamicsCompressor(); master.connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; } ac.resume(); } catch {} };
     const env = (v, t, a, d) => { const g = ac.createGain(); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + d); g.connect(master); return g; };
     const hiss = (t, v, f, d, type = 'lowpass') => { const s = ac.createBufferSource(), q = ac.createBiquadFilter(); s.buffer = noise; q.type = type; q.frequency.setValueAtTime(f, t); if (type === 'lowpass') q.frequency.exponentialRampToValueAtTime(60, t + d); s.connect(q).connect(env(v, t, .005, d)); s.start(t, rnd(1)); s.stop(t + d + .1); };
     const tone = (t, f, f2, v, a, d, type = 'sine') => { const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + a + d); o.connect(env(v, t, a, d)); o.start(t); o.stop(t + a + d + .1); };
-    const ok = () => on && ac && ac.state === 'running';
+    const ok = () => on && ac && (film || ac.state === 'running');
     // 배경음악 두 곡(모두 이 앱을 위해 만든 곡): 불꽃놀이는 오르골, 드론쇼는 신시사이저
     const N = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7];
     const pad = (t, f, v, d) => { const o = ac.createOscillator(), q = ac.createBiquadFilter(), g = env(v, t, d * .35, d * .85); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = rnd(-8, 8); q.type = 'lowpass'; q.frequency.setValueAtTime(350, t); q.frequency.linearRampToValueAtTime(1100, t + d * .5); q.frequency.linearRampToValueAtTime(400, t + d * 1.2); o.connect(q).connect(g); o.start(t); o.stop(t + d * 1.25); };
@@ -26,10 +27,17 @@ const Show = (() => {
         if (bar > 3 && bar % 8 > 3 && TUNE[b]) { const m = TUNE[b] * (bar % 4 === 3 ? .75 : 1); tone(t, m, m, .05, .02, .7); tone(t + .27, m, m, .016, .02, .6); } }],
     };
     let song = 'fire', nextT = 0;
-    const tick = () => { if (!mus || !ac || ac.state !== 'running') return; const [d, play] = songs[song], now = ac.currentTime; if (nextT < now) nextT = now + .06; while (nextT < now + .35) { play(step++, nextT); nextT += d; } };
-    return { wake, tap: () => { const d = ac.createMediaStreamDestination(); master.connect(d); return [d.stream.getAudioTracks()[0], () => master.disconnect(d)]; }, fx: v => on = v, music: v => { mus = v; wake(); clearInterval(mt); step = 0; nextT = 0; if (v) mt = setInterval(tick, 60); }, song: v => { if (v !== song) { song = v; step = 0; nextT = ac ? ac.currentTime + .5 : 0; } },
-      launch: () => ok() && tone(ac.currentTime, 420, 1500, .035, .2, .9), boom: (v = 1) => { if (!ok()) return; const t = ac.currentTime; hiss(t, .5 * v, 900, 1.1); tone(t, 110, 38, .5 * v, .005, .5); for (let i = 0; i < 16; i++) hiss(t + .5 + rnd(1.4), .05 * v, 4500, .03, 'highpass'); },
-      hum: () => { if (!ok()) return; const t = ac.currentTime; for (const f of [180, 183, 271]) tone(t, f * .7, f, .022, .8, 2.2, 'triangle'); } };
+    const tick = () => { if (!(film ? film.music : mus) || !ac || !film && ac.state !== 'running') return; const [d, play] = songs[song], n = now(); if (nextT < n) nextT = n + .06; while (nextT < n + .35) { play(step++, nextT); nextT += d; } };
+    return { wake,
+      // 영상용: 소리를 실제로 틀지 않고 같은 시간표로 따로 계산한다
+      film: (kind, music, secs) => {
+        const old = { ac, master, song, step, nextT }; ac = new OfflineAudioContext(2, Math.ceil(secs * 48000), 48000); master = ac.createDynamicsCompressor(); master.connect(ac.destination); if (!noise) { noise = ac.createBuffer(1, 96000, 48000); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+        song = kind; step = 0; nextT = 0; const off = ac; film = { t: 0, music }; const end = () => { if (!film) return; film = null; ({ ac, master, song, step, nextT } = old); };
+        return { at: t => { film.t = t; tick(); }, end, render: () => { end(); return off.startRendering(); } };
+      },
+      tap: () => { const d = ac.createMediaStreamDestination(); master.connect(d); return [d.stream.getAudioTracks()[0], () => master.disconnect(d)]; }, fx: v => on = v, music: v => { mus = v; wake(); clearInterval(mt); step = 0; nextT = 0; if (v) mt = setInterval(() => film || tick(), 60); }, song: v => { if (v !== song) { song = v; step = 0; nextT = ac ? now() + .5 : 0; } },
+      launch: () => ok() && tone(now(), 420, 1500, .035, .2, .9), boom: (v = 1) => { if (!ok()) return; const t = now(); hiss(t, .5 * v, 900, 1.1); tone(t, 110, 38, .5 * v, .005, .5); for (let i = 0; i < 16; i++) hiss(t + .5 + rnd(1.4), .05 * v, 4500, .03, 'highpass'); },
+      hum: () => { if (!ok()) return; const t = now(); for (const f of [180, 183, 271]) tone(t, f * .7, f, .022, .8, 2.2, 'triangle'); } };
   })();
 
   /* ---------- 마을 ---------- */
@@ -153,7 +161,7 @@ const Show = (() => {
     const g = new T.BufferGeometry(); attr(g, 'position', F, 3); attr(g, 'aT', To, 3); attr(g, 'aF', Cf, 4); attr(g, 'aC', Ct, 4); attr(g, 'aS', Se, 1);
     const u = { t0: { value: clock }, C: { value: c }, L: { value: old ? 0 : 1 }, D: { value: old ? 2.2 : 3 }, Z: { value: Math.min(1.1, cell * S * 1.45) }, G: { value: landing ? 1 : 0 } };
     const p = cloud(g, mat('attribute vec3 aT;attribute vec4 aF,aC;attribute float aS;uniform float t0,L,D,Z,G;uniform vec3 C;float E(float x){x=clamp(x,0.,1.);return x*x*x*(x*(x*6.-15.)+10.);}void main(){float k=clamp((uT-t0-aS*.7)/D,0.,1.),e=E(k);vec3 q=mix(position,aT,e);q.y=mix(position.y,aT.y,mix(e,E(k*1.35),L));q.xz=mix(position.xz,aT.xz,mix(e,E(k*1.5-.5),L));q.z+=sin(3.1416*e)*(aS-.5)*14.*(1.-L*.6);q.y+=sin(3.1416*e)*(aS-.5)*3.;q+=.05*sin(uT*vec3(1.1,1.4,.9)+aS*40.);float r=sin((uT-t0)*.45)*.3*(1.-G);vec2 v=q.xz-C.xz;q.xz=C.xz+mat2(cos(r),sin(r),-sin(r),cos(r))*v*vec2(1.,1.);vec4 m=modelViewMatrix*vec4(q,1.);gl_Position=projectionMatrix*m;vec4 c=mix(aF,aC,smoothstep(.35,.95,k));gl_PointSize=max(2.,Z*uPx/-m.z);vC=vec4(c.rgb,c.a);}', FRAG, u));
-    if (old) { drop(old.p); if (old.d) { const d = old.d; d.style.opacity = 0; setTimeout(() => d.remove(), 600); } }
+    if (old) { drop(old.p); if (old.d) { const d = old.d; vis(d, 0); d.dead = clock + .6; } }
     fleet = landing ? null : { p, n, to: To, col: Ct }; if (landing) shows.push({ p, end: clock + 3.4 }); sound.hum();
   }
   function drone(w) { if (!ready) return; const { c, S } = place(0, false), D = sparks(w, true); if (!D.list.length) return; const lift = fleet ? 2 : 2.9; fly(D.list, S * .94, c, D.cell); fleet.d = tag(w, c, S * .94, D.h); fleet.on = clock + lift; }
@@ -162,10 +170,11 @@ const Show = (() => {
   const clear = () => { for (const s of shows) if (s.off && s.off > clock) s.off = clock; };
 
   /* ---------- 진행 ---------- */
+  const vis = (d, v) => { d.show = v; d.style.opacity = v; };
   function step(dt) {
     clock += dt; U.t.value = clock; flash.intensity *= Math.exp(-dt * 2.6);
-    shows = shows.filter(s => { if (s.at && clock >= s.at) { s.hit(); s.at = 0; } if (s.d) s.d.style.opacity = clock > s.on && clock < s.off ? 1 : 0; if (clock < s.end) return true; drop(s.p); s.d?.remove(); return false; });
-    if (fleet?.d) fleet.d.style.opacity = clock > fleet.on ? 1 : 0; R.render(scene, cam); tape?.();
+    shows = shows.filter(s => { if (s.at && clock >= s.at) { s.hit(); s.at = 0; } if (s.d) vis(s.d, clock > s.on && clock < s.off ? 1 : 0); if (clock < s.end) return true; drop(s.p); s.d?.remove(); return false; });
+    if (fleet?.d) vis(fleet.d, clock > fleet.on ? 1 : 0); for (const d of [...tags.children]) { d.a = Math.max(0, Math.min(1, (d.a || 0) + (d.show ? dt : -dt) * 2)); if (d.dead && clock > d.dead) d.remove(); } R.render(scene, cam); tape?.();
   }
   /* ---------- 녹화: 무대와 이름표를 한 캔버스에 겹쳐 그린다 ---------- */
   let tape = null;
@@ -178,14 +187,44 @@ const Show = (() => {
     const m = new MediaRecorder(st, { mimeType: type, videoBitsPerSecond: 10e6 }); m.ondataavailable = e => { if (e.data.size) bits.push(e.data); }; m.start(1000);
     return { stop: () => new Promise(ok => { m.onstop = () => { tape = null; cut(); st.getTracks().forEach(t => t.stop()); ok(new Blob(bits, { type: type.split(';')[0] })); }; m.state === 'inactive' ? m.onstop() : m.stop(); }) };
   }
-  const loop = t => { raf = requestAnimationFrame(loop); const dt = Math.min(.05, (t - prev) / 1000 || 0); prev = t; step(dt); };
-  const run = v => { active = v; if (!ready) return; cancelAnimationFrame(raf); if (v && !window.STILL) { prev = performance.now(); raf = requestAnimationFrame(loop); } };
-  function size() { const w = innerWidth, h = innerHeight; R.setPixelRatio(Math.min(devicePixelRatio || 1, hi ? 2 : 1)); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); U.px.value = h * R.getPixelRatio() / (2 * Math.tan(FOV * Math.PI / 360)); }
+  /* ---------- 영상 만들기: 실시간 녹화가 아니라 한 장면씩 그려서 완성한다. 느린 컴퓨터에서도 끊기거나 빠지지 않는다 ---------- */
+  let filming = false;
+  const breathe = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); });
+  const canFilm = () => !!(window.VideoEncoder && window.AudioEncoder && window.OfflineAudioContext);
+  async function pickVideo() { for (const [w, h, codec, name] of [[1920, 1080, 'avc1.640028', 'avc'], [1920, 1080, 'avc1.4d0028', 'avc'], [1280, 720, 'avc1.64001f', 'avc'], [1280, 720, 'avc1.42001f', 'avc'], [1920, 1080, 'vp09.00.40.08', 'vp9']]) { const [W, H] = window.FILM_SIZE || [w, h], cfg = { codec, width: W, height: H, bitrate: w > 1500 ? 10e6 : 6e6, framerate: 30 }; try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return [cfg, name]; } catch {} } throw new Error('no video codec'); }
+  async function pickAudio() { for (const [codec, name] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) { const cfg = { codec, sampleRate: 48000, numberOfChannels: 2, bitrate: 160000 }; try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) return [cfg, name]; } catch {} } throw new Error('no audio codec'); }
+  // jobs: [[밀리초, 할 일], ...], total: 밀리초
+  async function film({ kind, music, jobs, total, progress, stopped }) {
+    if (!ready) throw new Error('not ready'); if (!window.Mp4Muxer) await loadJS('mp4-muxer.js'); await document.fonts?.load('40px Jua', '가').catch(() => {});
+    const [vc, vn] = await pickVideo(), [acfg, an] = await pickAudio(), FPS = 30, N = Math.ceil(total / 1000 * FPS), W = vc.width, H = vc.height; let bad = null, snd = null, ve, ae;
+    const mux = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: vn, width: W, height: H, frameRate: FPS }, audio: { codec: an, sampleRate: 48000, numberOfChannels: 2 }, fastStart: 'in-memory' });
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { alpha: false });
+    cancelAnimationFrame(raf); filming = true; reset(); flash.intensity = 0;
+    try {
+      R.setPixelRatio(1); R.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.px.value = H / (2 * Math.tan(FOV * Math.PI / 360));
+      ve = new VideoEncoder({ output: (k, m) => mux.addVideoChunk(k, m), error: e => bad = e }); ve.configure(vc); snd = sound.film(kind, music, total / 1000);
+      const todo = jobs.slice().sort((a, b) => a[0] - b[0]);
+      for (let i = 0; i < N; i++) {
+        if (stopped()) return null; if (bad) throw bad; const t = i / FPS; snd.at(t); while (todo.length && todo[0][0] <= t * 1000) todo.shift()[1]();
+        step(1 / FPS); g.globalAlpha = 1; g.shadowBlur = 0; g.drawImage(cvs, 0, 0, W, H); g.textAlign = 'center'; g.textBaseline = 'top'; g.fillStyle = '#f3f6ff'; g.shadowColor = '#0b1436'; g.shadowBlur = H / 90; g.font = `400 ${H / 27}px Jua, "Noto Sans KR", sans-serif`;
+        for (const d of tags.children) if (d.a > .01 && d.textContent) { g.globalAlpha = d.a; g.fillText(d.textContent, parseFloat(d.style.left) / 100 * W, parseFloat(d.style.top) / 100 * H); }
+        const f = new VideoFrame(c, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); ve.encode(f, { keyFrame: i % 60 === 0 }); f.close();
+        if (i % 5 === 0) progress(i / N * .95); await breathe(); while (ve.encodeQueueSize > 6 && !bad) await new Promise(r => setTimeout(r, 4));
+      }
+      await ve.flush(); if (bad) throw bad; const b = await snd.render();
+      ae = new AudioEncoder({ output: (k, m) => mux.addAudioChunk(k, m), error: e => bad = e }); ae.configure(acfg); const L = b.getChannelData(0), Rr = b.getChannelData(1), S = 4800;
+      for (let o = 0; o < b.length; o += S) { const n = Math.min(S, b.length - o), d = new Float32Array(n * 2); d.set(L.subarray(o, o + n)); d.set(Rr.subarray(o, o + n), n); const a = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(o / 48000 * 1e6), data: d }); ae.encode(a); a.close(); }
+      await ae.flush(); if (bad) throw bad; mux.finalize(); progress(1); return new Blob([mux.target.buffer], { type: 'video/mp4' });
+    } finally { snd?.end(); for (const e of [ve, ae]) try { if (e && e.state !== 'closed') e.close(); } catch {} filming = false; reset(); flash.intensity = 0; size(); run(active); }
+  }
+  const loop = t => { raf = requestAnimationFrame(loop); const dt = Math.min(.12, (t - prev) / 1000 || 0); prev = t; step(dt); };
+  const run = v => { active = v; if (!ready || filming) return; cancelAnimationFrame(raf); if (v && !window.STILL) { prev = performance.now(); raf = requestAnimationFrame(loop); } };
+  function size() { if (filming) return; const w = innerWidth, h = innerHeight; R.setPixelRatio(Math.min(devicePixelRatio || 1, hi ? 2 : 1)); R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); U.px.value = h * R.getPixelRatio() / (2 * Math.tan(FOV * Math.PI / 360)); }
   async function boot() {
     try {
       if (!window.THREE) await loadJS(window.THREE_SRC || 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js'); T = THREE;
       R = new T.WebGLRenderer({ canvas: cvs, antialias: true, powerPreference: 'high-performance' }); scene = new T.Scene(); cam = new T.PerspectiveCamera(FOV, 1, .5, 400); cam.position.set(0, 7.5, 39); cam.rotation.x = .155; U = { t: { value: 0 }, px: { value: 1 } }; size(); cam.updateMatrixWorld(); village(); addEventListener('resize', size); ready = true; run(active);
     } catch (e) { console.warn(e); toast('무대를 그리지 못했어요. 새로고침하거나 다른 브라우저로 열어 주세요.'); throw e; }
   }
-  return { boot, record, run, fire, drone, burst, land, clear, reset, sound, step, label: v => { labelMode = v; tags.querySelectorAll('.tag').forEach(txt); }, quality: v => { hi = v; if (ready) size(); }, wide: () => innerWidth > innerHeight * 1.5 };
+  return { boot, record, film, canFilm, run, fire, drone, burst, land, clear, reset, sound, step, label: v => { labelMode = v; tags.querySelectorAll('.tag').forEach(txt); }, quality: v => { hi = v; if (ready) size(); }, wide: () => innerWidth > innerHeight * 1.5 };
 })();
